@@ -1,14 +1,19 @@
 {
-  pkgs ? import <nixpkgs> { },
   lib,
   fetchurl,
+  fetchFromGitHub,
+  stdenvNoCC,
+	makeDesktopItem,
+	buildFHSEnv,
+	writeShellScript,
+  enable3rdTrainingLua ? false,
 }:
 
 let
   pname = "fightcade";
   version = "2.1.45";
 
-  app = pkgs.stdenvNoCC.mkDerivation {
+  app = stdenvNoCC.mkDerivation {
     inherit pname version;
 
     srcs = [
@@ -17,33 +22,49 @@ let
         hash = "sha256-mIDL+ptuSk7Oq3UMHYJdPHU65LH4S1PfQhgp4UI8UL4=";
       })
 
-      (pkgs.fetchFromGitHub {
+      (fetchFromGitHub {
         owner = "fabricioanciaes";
         repo = "fc2json";
         rev = "v11";
         hash = "sha256-zPPdgzvWVHo6/PDXVjhaF824LSr+z4V9vBDLBxuro68=";
         name = "fc2json";
       })
+    ]
+    ++ lib.optionals enable3rdTrainingLua [
+      (fetchFromGitHub {
+        owner = "effie3rd";
+        repo = "3rd_training_lua";
+        rev = "main";
+        hash = "sha256-JSXt8vONkq7hJO6wZxfxoPKlmQuA/NC0g+pKU76d5P8=";
+        name = "3rd_training_lua";
+      })
     ];
 
     sourceRoot = ".";
 
     installPhase = ''
-      runHook preInstall
+            runHook preInstall
 
-      mkdir -p "$out/bin"
-      cp -ra Fightcade/emulator/ "$out/bin"
-      cp -ra Fightcade/fc2-electron/ "$out/bin"
-      cp -ra Fightcade/ROMs/ "$out/bin"
-      cp -ra fc2json/*.json "$out/bin/emulator"
-      cp "$out/bin/emulator/fbneo/config/fcadefbneo.default.ini" "$out/bin/emulator/fbneo/config/fcadefbneo.ini"
-      sed -i "s/bModelessMenu 0/bModelessMenu 1/g" "$out/bin/emulator/fbneo/config/fcadefbneo.ini"
-      runHook postInstall
+            mkdir -p "$out/bin"
+            cp -ra Fightcade/emulator/ "$out/bin"
+            cp -ra Fightcade/fc2-electron/ "$out/bin"
+            cp -ra Fightcade/ROMs/ "$out/bin"
+            cp -ra fc2json/*.json "$out/bin/emulator"
+            cp "$out/bin/emulator/fbneo/config/fcadefbneo.default.ini" "$out/bin/emulator/fbneo/config/fcadefbneo.ini"
+            sed -i "s/bModelessMenu 0/bModelessMenu 1/g" "$out/bin/emulator/fbneo/config/fcadefbneo.ini"
+
+      		${lib.optionalString enable3rdTrainingLua ''
+          			target="$out/bin/emulator/fbneo/fbneo-training-mode"
+          			mkdir -p "$target"
+          			chmod -R u+w "$target"
+          			cp -rT 3rd_training_lua "$target"
+          		''}
+            runHook postInstall
     '';
   };
   dataDir = "$HOME/.local/share/fightcade";
 
-  fightcadeQuarkDesktop = pkgs.makeDesktopItem {
+  fightcadeQuarkDesktop = makeDesktopItem {
     name = "fcade-quark";
     desktopName = "Fightcade Replay";
     exec = "fightcade --fcade %U";
@@ -51,7 +72,7 @@ let
     mimeTypes = [ "x-scheme-handler/fcade" ];
     categories = [ "Game" ];
   };
-  fightcadeDesktop = pkgs.makeDesktopItem {
+  fightcadeDesktop = makeDesktopItem {
     name = "Fightcade";
     desktopName = "Fightcade";
     comment = "Fightcade";
@@ -65,8 +86,9 @@ let
     ];
     icon = "${app}/bin/fc2-electron/resources/app/icon.png";
   };
+
 in
-pkgs.buildFHSEnv {
+buildFHSEnv {
   inherit pname version;
 
   targetPkgs =
@@ -118,28 +140,28 @@ pkgs.buildFHSEnv {
     cp "${fightcadeQuarkDesktop}/share/applications/"*.desktop "$out/share/applications/"
   '';
 
-  runScript = pkgs.writeShellScript "fightcade-launch" ''
-    set -euo pipefail
+  runScript = writeShellScript "fightcade-launch" ''
+        set -euo pipefail
 
-    TARGET_DIR="${dataDir}"
+        TARGET_DIR="${dataDir}"
 
-    if [ ! -e "$TARGET_DIR" ]; then
-			mkdir -p "$TARGET_DIR"
-			cp -r --no-preserve=mode,ownership "${app}/bin/emulator" "$TARGET_DIR/"
-			cp -r --no-preserve=mode,ownership "${app}/bin/ROMs" "$TARGET_DIR/"
-			chmod -R u+rwX "$TARGET_DIR"
-			chmod +x "$TARGET_DIR/emulator/fcade"
-			chmod +x "$TARGET_DIR/emulator/frm"
-    fi
+        if [ ! -e "$TARGET_DIR" ]; then
+    			mkdir -p "$TARGET_DIR"
+    			cp -r --no-preserve=mode,ownership "${app}/bin/emulator" "$TARGET_DIR/"
+    			cp -r --no-preserve=mode,ownership "${app}/bin/ROMs" "$TARGET_DIR/"
+    			chmod -R u+rwX "$TARGET_DIR"
+    			chmod +x "$TARGET_DIR/emulator/fcade"
+    			chmod +x "$TARGET_DIR/emulator/frm"
+        fi
 
-    if [ "''${1:-}" = "--fcade" ]; then
-			shift
-			cd "$TARGET_DIR/emulator"
-			exec ./fcade "$@"
-    fi
+        if [ "''${1:-}" = "--fcade" ]; then
+    			shift
+    			cd "$TARGET_DIR/emulator"
+    			exec ./fcade "$@"
+        fi
 
-    cd "$TARGET_DIR"
-    exec "${app}/bin/fc2-electron/fc2-electron" --no-sandbox "$@"
+        cd "$TARGET_DIR"
+        exec "${app}/bin/fc2-electron/fc2-electron" --no-sandbox "$@"
   '';
 
   meta = {
