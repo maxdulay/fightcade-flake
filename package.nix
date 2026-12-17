@@ -29,19 +29,16 @@ let
     sourceRoot = ".";
 
     installPhase = ''
-            runHook preInstall
+      runHook preInstall
 
-            mkdir -p "$out/bin"
-            cp -ra Fightcade/*.sh "$out/bin"
-            cp -ra Fightcade/*.desktop "$out/bin"
-            cp -ra Fightcade/emulator/ "$out/bin"
-            cp -ra Fightcade/fc2-electron/ "$out/bin"
-            cp -ra Fightcade/ROMs/ "$out/bin"
-            cp -ra Fightcade/fcade-upd "$out/bin"
-            cp -ra fc2json/*.json "$out/bin/emulator"
-      			cp "$out/bin/emulator/fbneo/config/fcadefbneo.default.ini" "$out/bin/emulator/fbneo/config/fcadefbneo.ini"
-      			sed -i "s/bModelessMenu 0/bModelessMenu 1/g" "$out/bin/emulator/fbneo/config/fcadefbneo.ini"
-            runHook postInstall
+      mkdir -p "$out/bin"
+      cp -ra Fightcade/emulator/ "$out/bin"
+      cp -ra Fightcade/fc2-electron/ "$out/bin"
+      cp -ra Fightcade/ROMs/ "$out/bin"
+      cp -ra fc2json/*.json "$out/bin/emulator"
+      cp "$out/bin/emulator/fbneo/config/fcadefbneo.default.ini" "$out/bin/emulator/fbneo/config/fcadefbneo.ini"
+      sed -i "s/bModelessMenu 0/bModelessMenu 1/g" "$out/bin/emulator/fbneo/config/fcadefbneo.ini"
+      runHook postInstall
     '';
   };
   dataDir = "$HOME/.local/share/fightcade";
@@ -49,7 +46,7 @@ let
   fightcadeQuarkDesktop = pkgs.makeDesktopItem {
     name = "fcade-quark";
     desktopName = "Fightcade Replay";
-    exec = "fightcade-fcade %U";
+    exec = "fightcade --fcade %U";
     terminal = false;
     mimeTypes = [ "x-scheme-handler/fcade" ];
     categories = [ "Game" ];
@@ -112,18 +109,13 @@ pkgs.buildFHSEnv {
       udev
       vulkan-loader
       zlib
+      wineWow64Packages.waylandFull
     ];
 
   extraInstallCommands = ''
-		mkdir -p "$out/share/applications" "$out/bin"
-		cp "${fightcadeDesktop}/share/applications/"*.desktop "$out/share/applications/"
-		cp "${fightcadeQuarkDesktop}/share/applications/"*.desktop "$out/share/applications/"
-		cat > "$out/bin/fightcade-fcade" <<'EOF'
-		#!/usr/bin/env bash
-		set -euo pipefail
-		exec fightcade --fcade "$1"
-		EOF
-		chmod +x "$out/bin/fightcade-fcade"
+    mkdir -p "$out/share/applications" "$out/bin"
+    cp "${fightcadeDesktop}/share/applications/"*.desktop "$out/share/applications/"
+    cp "${fightcadeQuarkDesktop}/share/applications/"*.desktop "$out/share/applications/"
   '';
 
   runScript = pkgs.writeShellScript "fightcade-launch" ''
@@ -132,16 +124,18 @@ pkgs.buildFHSEnv {
     TARGET_DIR="${dataDir}"
 
     if [ ! -e "$TARGET_DIR" ]; then
-      mkdir -p "$TARGET_DIR"
-      cp -r --no-preserve=mode,ownership "${app}/bin/emulator" "$TARGET_DIR/"
-      cp -r --no-preserve=mode,ownership "${app}/bin/ROMs" "$TARGET_DIR/"
-      chmod -R u+rwX "$TARGET_DIR"
+			mkdir -p "$TARGET_DIR"
+			cp -r --no-preserve=mode,ownership "${app}/bin/emulator" "$TARGET_DIR/"
+			cp -r --no-preserve=mode,ownership "${app}/bin/ROMs" "$TARGET_DIR/"
+			chmod -R u+rwX "$TARGET_DIR"
+			chmod +x "$TARGET_DIR/emulator/fcade"
+			chmod +x "$TARGET_DIR/emulator/frm"
     fi
 
     if [ "''${1:-}" = "--fcade" ]; then
-      shift
-      cd "$TARGET_DIR/emulator"
-      exec ./fcade "$@"
+			shift
+			cd "$TARGET_DIR/emulator"
+			exec ./fcade "$@"
     fi
 
     cd "$TARGET_DIR"
@@ -149,7 +143,7 @@ pkgs.buildFHSEnv {
   '';
 
   meta = {
-    description = "Example program running inside an FHS environment";
+    description = "Fightcade launcher";
     platforms = lib.platforms.linux;
     mainProgram = pname;
   };
